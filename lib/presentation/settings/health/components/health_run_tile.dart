@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../data/local/isar_schemas.dart';
+import '../../../../data/local/isar_schemas.dart';
 import 'health_run_expanded_detail.dart';
 
 class HealthRunTile extends StatefulWidget {

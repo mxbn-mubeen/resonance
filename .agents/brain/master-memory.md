@@ -34,11 +34,11 @@ All screens have been split into `components/` sub-files. Current extracted comp
 
 | Screen | Components |
 |---|---|
-| `player/` | `components/player_controls.dart`, `components/player_secondary_controls.dart`, `components/queue_sheet.dart` |
+| `player/` | `components/` (`player_content.dart`, `player_dynamic_section.dart`, `queue_sheet.dart`), `controls/` (`player_controls.dart`, `player_secondary_controls.dart`, `secondary_pill_button.dart`), `lyrics/` (`lyrics_screen.dart`, `components/`) |
 | `playlists/` | `components/playlist_header.dart` |
 | `library/` | `components/group_header.dart`, `components/library_tabs.dart` (SongsTab, ArtistsTab, AlbumsTab, FoldersTab, FavouritesTab) |
 | `home/` | `components/home_recent_section.dart`, `components/home_empty_prompt.dart`, `components/home_playlists_section.dart` |
-| `settings/` | `components/settings_library_section.dart`, `components/settings_metadata_section.dart`, `components/settings_theme_section.dart`, `components/settings_health_section.dart` |
+| `settings/` | `sections/` (`settings_library_section.dart`, `folder_picker_sheet.dart`, `settings_metadata_section.dart`, `settings_background_reliability_section.dart`, `settings_theme_section.dart`, `settings_health_section.dart`), `health/` (`library_health_screen.dart`, `health_history_screen.dart`, `components/`), `metadata/` (`metadata_fetch_screen.dart`, `metadata_history_screen.dart`, `components/`), `duplicates/` (`duplicate_tracker_screen.dart`, `components/`) |
 
 ## Active Work / Pending Features
 - Favourite heart on mini-player *(partially: toggle exists, heart icon in mini-player pending confirmation)*

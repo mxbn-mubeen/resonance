@@ -4,10 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:collection/collection.dart';
 
-import '../../../../application/playback/playback_controller.dart';
-import '../../../../core/di/providers.dart';
+import '../../../application/playback/playback_controller.dart';
+import '../../../core/di/providers.dart';
 import 'player_dynamic_section.dart';
-import 'player_secondary_controls.dart';
+import '../controls/player_secondary_controls.dart';
 
 /// Layout:
 ///   [static]  — back arrow, artwork card, title/artist, heart — only rebuilds

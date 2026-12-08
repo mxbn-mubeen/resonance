@@ -8,50 +8,58 @@ import 'metadata_cleaner.dart';
 /// Given a cleaned filename (+ any tags already on the file), queries
 /// metadata sources in priority order and returns the best-scoring match.
 ///
-/// Source priority (per design doc):
-///   MusicBrainz → iTunes (multi-storefront)
+/// Source priority:
+///   iTunes (multi-storefront) → MusicBrainz (fallback)
 ///
-/// MusicBrainz is queried first (returns MBID-anchored data, global/
-/// language-agnostic catalog, no usage fees, and community-maintained so it
-/// tends to have surprisingly good coverage of niche content like anime
-/// openings/endings and eurobeat compilations that mainstream storefronts
-/// miss) and falls back to iTunes when results are empty or low-confidence.
-///
-/// iTunes' catalog is split per-country storefront - querying only one
-/// storefront (e.g. always 'in') means missing anything not licensed for
-/// that specific country, which is a real problem for a library spanning
-/// Tamil/Hindi/Telugu/Malayalam, English, Russian, Arabic, and anime/
-/// eurobeat all at once. [_storefrontsToTry] tries a small ordered set and
-/// stops as soon as a high-confidence match is found, rather than either
-/// guessing one country or querying every storefront on every song (which
-/// would multiply request volume for no benefit on the common case).
-///
-/// MusicBrainz caps at 1 req/sec — callers must ensure at least 1 s between
-/// calls; the settings_screen already adds a 500 ms per-song delay which is
-/// a reasonable start for batch runs.
+/// iTunes is queried first because it has no strict 1 req/sec global throttle,
+/// carries cover artwork URLs, genre, release year, and track number, and
+/// covers Indian/English/JP/RU/AE catalogs well (~15-25 min for 2,000 songs).
+/// MusicBrainz runs as fallback when iTunes finds no match or low confidence,
+/// throttled to >= 1.1 s between calls to respect its 1 req/sec limit.
 class SongMatcher {
   final MusicBrainzApi musicBrainz;
   final ItunesApi itunes;
 
   SongMatcher({required this.musicBrainz, required this.itunes});
 
-  /// Ordered storefront attempts. 'in' first since it's the broadest single
-  /// catalog for the Indian-language content in this library (Tamil/Hindi/
-  /// Telugu/Malayalam all ship on the India storefront, not split per-
-  /// language) and also carries a lot of English content. 'us' next as the
-  /// broadest general-purpose catalog. 'jp' specifically for anime OST/
-  /// eurobeat - most anime music labels (Avex, King Records, Lantis, etc.)
-  /// license primarily to the Japan storefront. 'ru' and 'ae' round out
-  /// Russian and Arabic-market content.
-  ///
-  /// This list is intentionally short - each additional storefront tried
-  /// is a full extra network round-trip per song, so this stops at "covers
-  /// the stated library languages" rather than trying all ~175 storefronts.
+  /// Ordered storefront attempts: 'in' (Tamil/Hindi/Telugu/Malayalam + English),
+  /// 'us' (broad global), 'jp' (anime/eurobeat), 'ru', 'ae'.
   static const List<String> _storefrontsToTry = ['in', 'us', 'jp', 'ru', 'ae'];
 
-  /// Confidence at/above which a storefront result is accepted immediately
-  /// without trying the remaining storefronts.
-  static const double _earlyStopConfidence = 0.85;
+  /// Confidence at/above which a storefront result (e.g. Title + Artist = 0.8)
+  /// is accepted immediately without querying remaining storefronts.
+  static const double _earlyStopConfidence = 0.80;
+
+  /// MusicBrainz enforces a strict 1 req/sec global limit.
+  static DateTime? _lastMbRequestAt;
+
+  static Future<void> _throttleMusicBrainz() async {
+    final last = _lastMbRequestAt;
+    if (last != null) {
+      final elapsed = DateTime.now().difference(last).inMilliseconds;
+      if (elapsed < 1100) {
+        await Future.delayed(Duration(milliseconds: 1100 - elapsed));
+      }
+    }
+    _lastMbRequestAt = DateTime.now();
+  }
+
+  static String? _extractPrimaryArtist(String? rawArtist) {
+    if (rawArtist == null) return null;
+    final trimmed = rawArtist.trim();
+    if (trimmed.isEmpty || trimmed.toLowerCase().contains('unknown')) return null;
+
+    final cleaned = MetadataCleaner.clean(trimmed);
+    if (cleaned.isEmpty) return null;
+
+    // Split multi-artist credits (e.g. "A.R. Rahman/ Shreya Ghoshal",
+    // "Anirudh Ravichander, Super Subu") while preserving stylised names like "ALEX&RUS".
+    final primary = cleaned
+        .split(RegExp(r'\s*(?:,|/|;|\s+&\s+|\bfeat\.?|\bft\.?)\s*', caseSensitive: false))
+        .first
+        .trim();
+    return primary.isNotEmpty ? primary : cleaned;
+  }
 
   /// Returns true when we are on Wi-Fi (or when the check can't be run).
   static Future<bool> isOnWifi() async {
@@ -69,6 +77,9 @@ class SongMatcher {
     String? knownArtist,
     String? knownAlbum,
     Duration? knownDuration,
+    /// When true and MusicBrainz matches without artwork, still query iTunes
+    /// so coverless tracks can receive album art.
+    bool needArtwork = false,
     /// When true, skip network calls and return null immediately.
     bool offlineMode = false,
   }) async {
@@ -87,22 +98,102 @@ class SongMatcher {
     }
     if (cleanedQuery.isEmpty) return null;
 
-    // Clean artist: filter out "Unknown Artist" placeholders
-    final effectiveArtist = (knownArtist != null &&
-            knownArtist.trim().isNotEmpty &&
-            !knownArtist.toLowerCase().contains('unknown'))
-        ? knownArtist.trim()
-        : null;
+    // Clean and extract primary artist; filter out "Unknown Artist" placeholders
+    // and site tags like "- MassTamilan.org" that poison API queries.
+    final effectiveArtist = _extractPrimaryArtist(knownArtist);
 
-    // --- 1. Try MusicBrainz first (authoritative, language-agnostic) ---
-    MetadataResult? mbResult;
+    // --- 1. Try iTunes first (fast, covers + genre/year/track) ---
+    MetadataResult? best;
+    double bestScore = 0;
     String? networkError;
+
+    final itunesTerm = (effectiveArtist != null &&
+            !cleanedQuery.toLowerCase().contains(effectiveArtist.toLowerCase()))
+        ? '$cleanedQuery $effectiveArtist'
+        : cleanedQuery;
+
+    for (var i = 0; i < _storefrontsToTry.length; i++) {
+      final country = _storefrontsToTry[i];
+      try {
+        var candidates = await itunes.search(term: itunesTerm, limit: 5, country: country);
+        if (candidates.isEmpty && itunesTerm != cleanedQuery) {
+          candidates = await itunes.search(term: cleanedQuery, limit: 5, country: country);
+        }
+
+        for (final c in candidates) {
+          final score = _score(
+            candidateTitle: c['trackName'] as String? ?? '',
+            candidateArtist: c['artistName'] as String? ?? '',
+            candidateAlbum: c['collectionName'] as String?,
+            candidateDurationMs: (c['trackTimeMillis'] as num?)?.toInt(),
+            cleanedQuery: cleanedQuery,
+            knownArtist: effectiveArtist,
+            knownAlbum: knownAlbum,
+            knownDuration: knownDuration,
+          );
+          final artUrl = c['artworkUrl100'] as String?;
+          final upgradesMissingArt = needArtwork &&
+              best != null &&
+              best.artworkUrl == null &&
+              artUrl != null &&
+              score >= bestScore;
+          if (score > bestScore || upgradesMissingArt) {
+            bestScore = score;
+            best = MetadataResult(
+              id: '',
+              officialTitle: c['trackName'] as String? ?? cleanedQuery,
+              officialArtist: c['artistName'] as String? ?? 'Unknown Artist',
+              album: c['collectionName'] as String?,
+              genre: c['primaryGenreName'] as String?,
+              year: _yearFrom(c['releaseDate'] as String?),
+              track: c['trackNumber'] as int?,
+              artworkUrl: artUrl,
+              confidence: score,
+              source: 'itunes ($country)',
+            );
+          }
+        }
+      } catch (e) {
+        networkError ??= e.toString();
+      }
+
+      if (bestScore >= _earlyStopConfidence && (!needArtwork || best?.artworkUrl != null)) {
+        return best;
+      }
+
+      if (i < _storefrontsToTry.length - 1) {
+        await Future.delayed(const Duration(milliseconds: 120));
+      }
+    }
+
+    // If iTunes got a decent match (and cover if needed), skip MusicBrainz throttle.
+    if (best != null && bestScore >= 0.65 && (!needArtwork || best.artworkUrl != null)) {
+      return best;
+    }
+
+    // --- 2. Fall back to MusicBrainz (throttled to 1 req/sec) ---
     try {
-      final mbCandidates = await musicBrainz.searchRecording(
-        title: cleanedQuery,
-        artist: effectiveArtist,
-        limit: 5,
-      );
+      await _throttleMusicBrainz();
+      List<Map<String, dynamic>> mbCandidates;
+      try {
+        mbCandidates = await musicBrainz.searchRecording(
+          title: cleanedQuery,
+          artist: effectiveArtist,
+          limit: 5,
+        );
+      } catch (e) {
+        if (e.toString().contains('503')) {
+          await Future.delayed(const Duration(milliseconds: 1500));
+          _lastMbRequestAt = DateTime.now();
+          mbCandidates = await musicBrainz.searchRecording(
+            title: cleanedQuery,
+            artist: effectiveArtist,
+            limit: 5,
+          );
+        } else {
+          rethrow;
+        }
+      }
 
       for (final c in mbCandidates) {
         final title = c['title'] as String? ?? '';
@@ -129,17 +220,20 @@ class SongMatcher {
           candidateArtist: artist,
           candidateAlbum: album,
           candidateDurationMs: ((c['length'] as num?)?.toInt()),
+          cleanedQuery: cleanedQuery,
           knownArtist: effectiveArtist,
           knownAlbum: knownAlbum,
           knownDuration: knownDuration,
         );
 
-        if (mbResult == null || score > mbResult.confidence) {
-          mbResult = MetadataResult(
+        if (best == null || score > bestScore) {
+          bestScore = score;
+          best = MetadataResult(
             id: '',
             officialTitle: title.isNotEmpty ? title : cleanedQuery,
             officialArtist: artist.isNotEmpty ? artist : 'Unknown Artist',
             album: album,
+            artworkUrl: best?.artworkUrl, // preserve any iTunes artwork URL if found
             confidence: score,
             source: 'musicbrainz',
           );
@@ -147,54 +241,6 @@ class SongMatcher {
       }
     } catch (e) {
       networkError ??= e.toString();
-    }
-
-    // If MusicBrainz returned a high-confidence result, use it
-    if (mbResult != null && mbResult.confidence >= 0.65) return mbResult;
-
-    // --- 2. Fall back to iTunes, trying storefronts in order ---
-    MetadataResult? best = mbResult;
-    double bestScore = mbResult?.confidence ?? 0;
-
-    await Future.delayed(const Duration(milliseconds: 300));
-
-    for (final country in _storefrontsToTry) {
-      try {
-        final candidates = await itunes.search(term: cleanedQuery, limit: 5, country: country);
-
-        for (final c in candidates) {
-          final score = _score(
-            candidateTitle: c['trackName'] as String? ?? '',
-            candidateArtist: c['artistName'] as String? ?? '',
-            candidateAlbum: c['collectionName'] as String?,
-            candidateDurationMs: (c['trackTimeMillis'] as num?)?.toInt(),
-            knownArtist: effectiveArtist,
-            knownAlbum: knownAlbum,
-            knownDuration: knownDuration,
-          );
-          if (score > bestScore) {
-            bestScore = score;
-            best = MetadataResult(
-              id: '',
-              officialTitle: c['trackName'] as String? ?? cleanedQuery,
-              officialArtist: c['artistName'] as String? ?? 'Unknown Artist',
-              album: c['collectionName'] as String?,
-              genre: c['primaryGenreName'] as String?,
-              year: _yearFrom(c['releaseDate'] as String?),
-              track: c['trackNumber'] as int?,
-              artworkUrl: c['artworkUrl100'] as String?,
-              confidence: score,
-              source: 'itunes ($country)',
-            );
-          }
-        }
-      } catch (e) {
-        networkError ??= e.toString();
-      }
-
-      if (bestScore >= _earlyStopConfidence) break;
-
-      await Future.delayed(const Duration(milliseconds: 200));
     }
 
     if (best == null && networkError != null) {
@@ -210,11 +256,19 @@ class SongMatcher {
     required String candidateArtist,
     String? candidateAlbum,
     int? candidateDurationMs,
+    required String cleanedQuery,
     String? knownArtist,
     String? knownAlbum,
     Duration? knownDuration,
   }) {
-    double score = 0.5; // base confidence for having any candidate at all
+    double score = 0.4; // base confidence for having a candidate
+
+    final cTitle = MetadataCleaner.clean(candidateTitle).toLowerCase();
+    final qTitle = cleanedQuery.toLowerCase();
+    if (cTitle.isNotEmpty &&
+        (cTitle == qTitle || cTitle.contains(qTitle) || qTitle.contains(cTitle))) {
+      score += 0.2;
+    }
 
     if (knownArtist != null &&
         knownArtist.isNotEmpty &&
@@ -226,11 +280,11 @@ class SongMatcher {
         knownAlbum.isNotEmpty &&
         candidateAlbum != null &&
         candidateAlbum.toLowerCase().contains(knownAlbum.toLowerCase())) {
-      score += 0.15;
+      score += 0.1;
     }
     if (knownDuration != null && candidateDurationMs != null) {
       final diff = (knownDuration.inMilliseconds - candidateDurationMs).abs();
-      if (diff < 3000) score += 0.15; // within 3 seconds
+      if (diff < 3000) score += 0.1; // within 3 seconds
     }
 
     return score.clamp(0.0, 1.0);

@@ -2,14 +2,15 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/di/providers.dart';
-import '../../data/local/isar_schemas.dart';
-import '../../domain/entities/song.dart';
+import '../../../application/duplicates/duplicate_detector.dart';
+import '../../../core/di/providers.dart';
+import '../../../data/local/isar_schemas.dart';
+import '../../../domain/entities/song.dart';
 import 'components/health_hero_card.dart';
 import 'components/health_issue_tile.dart';
-import 'duplicate_tracker_screen.dart';
+import '../duplicates/duplicate_tracker_screen.dart';
 import 'health_history_screen.dart';
-import 'metadata_fetch_screen.dart';
+import '../metadata/metadata_fetch_screen.dart';
 
 class LibraryHealthScreen extends ConsumerStatefulWidget {
   const LibraryHealthScreen({super.key});
@@ -55,23 +56,23 @@ class _LibraryHealthScreenState extends ConsumerState<LibraryHealthScreen> {
         }
       }
 
-      final seen = <String, Song>{};
-      final duplicates = <Song>[];
+      final grouped = <String, List<Song>>{};
       for (final s in songs) {
-        final key = '${s.title?.trim().toLowerCase()}|${s.artist?.trim().toLowerCase()}';
-        if (seen.containsKey(key)) {
-          duplicates.add(s);
-        } else {
-          seen[key] = s;
-        }
+        final key = DuplicateDetector.metadataDuplicateKey(s);
+        if (key == null) continue;
+        grouped.putIfAbsent(key, () => []).add(s);
       }
+      final duplicateGroups = grouped.values.where((g) => g.length > 1).toList();
+      final duplicates = duplicateGroups.expand((g) => g).toList();
+      final extraDuplicatesCount =
+          duplicateGroups.fold<int>(0, (sum, g) => sum + (g.length - 1));
 
       if (mounted) {
         setState(() {
           _totalSongs = songs.length;
           _missingTagsCount = missing.length;
           _brokenArtworkCount = broken.length;
-          _duplicatesCount = duplicates.length;
+          _duplicatesCount = extraDuplicatesCount;
           _brokenSongs = broken;
           _duplicateSongs = duplicates;
           _hasScanned = true;
@@ -84,7 +85,7 @@ class _LibraryHealthScreenState extends ConsumerState<LibraryHealthScreen> {
           ..totalSongs = songs.length
           ..missingTags = missing.length
           ..brokenArtwork = broken.length
-          ..duplicates = duplicates.length;
+          ..duplicates = extraDuplicatesCount;
         await historyRepo.saveRun(record);
 
         if (!silent) {

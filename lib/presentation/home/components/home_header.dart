@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/di/providers.dart';
 import '../../../domain/entities/song.dart';
 import '../../player/player_route.dart';
-import '../../settings/library_health_screen.dart';
+import '../../settings/health/library_health_screen.dart';
 
 class HomeHeader extends ConsumerWidget {
   final List<Song> songs;

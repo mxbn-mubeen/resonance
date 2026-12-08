@@ -36,6 +36,13 @@ class LibraryRepository {
         lastFetchAttemptAt: r.lastFetchAttemptAt,
       );
 
+  Future<Song?> getSongById(String songId) async {
+    final parsed = int.tryParse(songId);
+    if (parsed == null) return null;
+    final rec = await isar.songRecords.get(parsed);
+    return rec != null ? _toEntity(rec) : null;
+  }
+
   Future<List<Song>> getAllSongs({bool includeHidden = false}) async {
     final query = includeHidden
         ? isar.songRecords.where()
@@ -89,17 +96,36 @@ class LibraryRepository {
       final existing =
           await isar.songRecords.filter().pathEqualTo(path).findFirst();
       final record = existing ?? SongRecord();
+
+      // If this song was already verified via online API (metadataId != null)
+      // and the file on disk has NOT changed, preserve the clean API tags
+      // instead of overwriting them with raw MediaStore tags on rescan.
+      final preserveApiTags = existing != null &&
+          existing.metadataId != null &&
+          metadataId == null &&
+          existing.modified == modified &&
+          existing.sizeBytes == sizeBytes;
+
       record
         ..path = path
         ..filename = filename
         ..durationMs = duration.inMilliseconds
-        ..modified = modified
-        ..title = title ?? filename
-        ..artist = artist
-        ..album = album
-        ..bitrate = bitrate
-        ..codec = codec
-        ..sizeBytes = sizeBytes;
+        ..modified = modified;
+
+      if (!preserveApiTags) {
+        record
+          ..title = title ?? filename
+          ..artist = artist
+          ..album = album;
+        if (existing != null && metadataId == null) {
+          // Underlying audio file changed on disk; clear stale API link so it re-verifies.
+          record.metadataId = null;
+        }
+      }
+
+      if (bitrate != null) record.bitrate = bitrate;
+      if (codec != null) record.codec = codec;
+      if (sizeBytes != null) record.sizeBytes = sizeBytes;
       if (artworkPath != null) {
         record.artworkPath = artworkPath;
       }

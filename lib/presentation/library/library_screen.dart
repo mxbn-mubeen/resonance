@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/entities/song.dart';
 import '../../core/di/providers.dart';
-import '../settings/library_health_screen.dart';
+import '../settings/health/library_health_screen.dart';
 import 'components/tabs/albums_tab.dart';
 import 'components/tabs/artists_tab.dart';
 import 'components/tabs/favourites_tab.dart';
@@ -174,8 +174,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             final folders = <String, List<Song>>{};
 
             for (final song in songs) {
-              final artistKey = song.artist ?? 'Unknown Artist';
-              final albumKey = song.album ?? 'Unknown Album';
+              final rawArtist = song.artist?.trim() ?? '';
+              final artistKey = (rawArtist.isNotEmpty && rawArtist != '<unknown>')
+                  ? rawArtist
+                  : 'Unknown Artist';
+              final rawAlbum = song.album?.trim() ?? '';
+              final albumKey = (rawAlbum.isNotEmpty && rawAlbum != '<unknown>')
+                  ? rawAlbum
+                  : 'Unknown Album';
               final dir = File(song.path).parent.path;
               artists.putIfAbsent(artistKey, () => []).add(song);
               albums.putIfAbsent(albumKey, () => []).add(song);

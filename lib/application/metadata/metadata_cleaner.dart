@@ -41,15 +41,27 @@ class MetadataCleaner {
       '',
     );
 
+    // Remove "(From ...)" / "[From ...]" movie/anime soundtrack suffixes before
+    // bracket cleanup so MusicBrainz exact-title queries don't include them.
+    result = result.replaceAll(
+      RegExp(r'[\(\[]\s*from[\s":_][^\)\]]*[\)\]]', caseSensitive: false),
+      '',
+    );
+
+    // Strip trailing "- YouTube" / "| YouTube" noise.
+    result = result.replaceAll(RegExp(r'\s*[-|]\s*youtube\s*$', caseSensitive: false), '');
+
     // Remove noise tokens (Official, Download, Lyrical, etc.)
     for (final token in kNoiseTokens) {
       result = result.replaceAll(RegExp(RegExp.escape(token), caseSensitive: false), '');
     }
 
-    // Strip leading track numbers, e.g. "01 - ", "01. ", "01 "
-    result = result.replaceFirst(RegExp(r'^\s*\d{1,3}\s*[-._\s]\s*'), '');
+    // Strip leading track numbers only when followed by an explicit separator
+    // (e.g. "01 - ", "01. ", "01_"), preserving artist names like "2 Chainz".
+    result = result.replaceFirst(RegExp(r'^\s*\d{1,3}\s*[-._)]\s*'), '');
 
-    // Replace separators (- _ .) with spaces, collapse brackets/punctuation.
+    // Replace separators (- _ .) and double quotes with spaces, collapse brackets.
+    result = result.replaceAll('"', ' ');
     result = result.replaceAll(RegExp(r'[._\-]+'), ' ');
     result = result.replaceAll(RegExp(r'[\(\)\[\]{}]'), ' ');
 

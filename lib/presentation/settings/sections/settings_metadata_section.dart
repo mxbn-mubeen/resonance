@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../metadata_fetch_screen.dart';
+import '../metadata/metadata_fetch_screen.dart';
 
 class SettingsMetadataSection extends ConsumerWidget {
   const SettingsMetadataSection({super.key});

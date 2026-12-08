@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../data/local/isar_schemas.dart';
+import '../../../../data/local/isar_schemas.dart';
 
 class HealthRunExpandedDetail extends StatelessWidget {
   final LibraryHealthHistoryRecord record;

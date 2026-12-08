@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../domain/entities/song.dart';
+import '../../../../domain/entities/song.dart';
 
 class DuplicatesDialog extends StatefulWidget {
   final List<Song> duplicates;

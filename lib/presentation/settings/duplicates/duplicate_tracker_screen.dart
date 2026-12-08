@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/di/providers.dart';
-import '../../domain/entities/song.dart';
+import '../../../application/duplicates/duplicate_detector.dart';
+import '../../../core/di/providers.dart';
+import '../../../domain/entities/song.dart';
 import 'components/duplicate_group_card.dart';
 
 class DuplicateTrackerScreen extends ConsumerStatefulWidget {
@@ -35,9 +36,11 @@ class _DuplicateTrackerScreenState extends ConsumerState<DuplicateTrackerScreen>
   Map<String, List<Song>> _groupDuplicates() {
     final groups = <String, List<Song>>{};
     for (final s in _allDuplicates) {
-      final key = '${s.title?.trim().toLowerCase()}|${s.artist?.trim().toLowerCase()}';
+      final key = DuplicateDetector.metadataDuplicateKey(s);
+      if (key == null) continue;
       groups.putIfAbsent(key, () => []).add(s);
     }
+    groups.removeWhere((_, list) => list.length <= 1);
     return groups;
   }
 
@@ -97,8 +100,9 @@ class _DuplicateTrackerScreenState extends ConsumerState<DuplicateTrackerScreen>
     }
 
     if (mounted) {
+      final deletedIds = toDelete.map((s) => s.id).toSet();
       setState(() {
-        _allDuplicates.removeWhere((s) => toDelete.contains(s));
+        _allDuplicates.removeWhere((s) => deletedIds.contains(s.id));
         _isAutoCleaning = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(

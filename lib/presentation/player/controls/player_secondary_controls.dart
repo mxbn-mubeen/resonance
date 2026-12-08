@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import '../../../application/playback/playback_controller.dart';
 import '../../../domain/entities/song.dart';
 import '../../equalizer/equalizer_screen.dart';
-import '../lyrics_screen.dart';
-import 'queue_sheet.dart';
+import '../lyrics/lyrics_screen.dart';
+import '../components/queue_sheet.dart';
 import 'secondary_pill_button.dart';
 
 class PlayerSecondaryControls extends StatefulWidget {

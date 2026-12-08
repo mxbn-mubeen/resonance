@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../application/metadata/metadata_fetch_state.dart';
+import '../../../../application/metadata/metadata_fetch_state.dart';
 
 class MetadataFetchStatsCard extends StatelessWidget {
   final MetadataFetchState state;

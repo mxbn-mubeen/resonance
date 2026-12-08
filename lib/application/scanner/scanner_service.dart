@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:typed_data';
+import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -47,47 +49,98 @@ class ScannerService {
     int updatedCount = 0;
     int unchangedCount = 0;
 
+    final docsDir = await getApplicationDocumentsDirectory();
+    final artDir = Directory('${docsDir.path}/artworks');
+
     for (final song in relevant) {
       final modified = DateTime.fromMillisecondsSinceEpoch((song.dateModified ?? 0) * 1000);
       final existing = existingByPath[song.data];
+      final fileChanged = existing == null ||
+          existing.modified != modified ||
+          existing.sizeBytes != song.size;
+      final missingArtwork = existing?.artworkPath == null ||
+          !File(existing!.artworkPath!).existsSync();
+      final missingTechProps = existing?.codec == null || existing?.bitrate == null;
 
       if (existing == null) {
         newCount++;
-      } else if (existing.modified != modified || existing.sizeBytes != song.size || existing.artworkPath == null) {
-        // Modified timestamp is the primary signal; size is a cheap
-        // secondary check that catches edge cases where a file was
-        // replaced but the filesystem's mtime granularity/clock made the
-        // timestamp compare equal. Missing artwork also triggers an update.
+      } else if (fileChanged || missingArtwork || missingTechProps) {
+        // Modified timestamp is the primary signal; size catches edge cases where
+        // mtime matched despite file replacement. Missing/broken artwork or
+        // unpopulated codec/bitrate also triggers a metadata/artwork refresh.
         updatedCount++;
       } else {
         unchangedCount++;
         continue; // skip the write entirely - this is the actual fix
       }
 
-      String? localArtworkPath = existing?.artworkPath;
+      String? localArtworkPath = missingArtwork ? null : existing?.artworkPath;
       if (localArtworkPath == null) {
+        Uint8List? artworkBytes;
         try {
-          final artworkBytes = await _audioQuery.queryArtwork(song.id, ArtworkType.AUDIO, size: 400);
-          if (artworkBytes != null && artworkBytes.isNotEmpty) {
-             final docsDir = await getApplicationDocumentsDirectory();
-             final artDir = Directory('${docsDir.path}/artworks');
-             if (!await artDir.exists()) await artDir.create(recursive: true);
-             final file = File('${artDir.path}/${song.id}.jpg');
-             await file.writeAsBytes(artworkBytes);
-             localArtworkPath = file.path;
-          }
+          artworkBytes = await _audioQuery.queryArtwork(song.id, ArtworkType.AUDIO, size: 400);
         } catch (_) {}
+
+        // Fallback to reading embedded APIC frame directly when MediaStore misses it.
+        if (artworkBytes == null || artworkBytes.isEmpty) {
+          try {
+            final meta = readMetadata(File(song.data), getImage: true);
+            if (meta.pictures.isNotEmpty) {
+              artworkBytes = meta.pictures.first.bytes;
+            }
+          } catch (_) {}
+        }
+
+        if (artworkBytes != null && artworkBytes.isNotEmpty) {
+          try {
+            if (!await artDir.exists()) await artDir.create(recursive: true);
+            final file = File('${artDir.path}/${song.id}.jpg');
+            await file.writeAsBytes(artworkBytes);
+            localArtworkPath = file.path;
+          } catch (_) {}
+        } else if (existing?.artworkPath != null) {
+          // Existing artwork path on disk vanished and could not be re-extracted.
+          await libraryRepository.updateArtworkPath(existing!.id, null);
+        }
       }
+
+      final durationMs = song.duration ?? 0;
+      final rawArtist = song.artist?.trim();
+      final hasValidArtist = rawArtist != null &&
+          rawArtist.isNotEmpty &&
+          rawArtist != '<unknown>' &&
+          rawArtist.toLowerCase() != 'unknown artist';
+      final rawTitle = song.title?.trim();
+      final parsed = _parseTitleAndArtistFromFilename(song.displayNameWOExt);
+
+      final resolvedArtist = hasValidArtist ? rawArtist : parsed.$1;
+      final shouldUseParsedTitle = parsed.$2 != null &&
+          (rawTitle == null ||
+              rawTitle.isEmpty ||
+              rawTitle == '<unknown>' ||
+              rawTitle == song.displayNameWOExt.trim());
+      final resolvedTitle = shouldUseParsedTitle
+          ? parsed.$2
+          : (rawTitle != null && rawTitle.isNotEmpty && rawTitle != '<unknown>')
+              ? rawTitle
+              : song.displayNameWOExt;
+
+      final rawAlbum = song.album?.trim();
+      final resolvedAlbum =
+          (rawAlbum != null && rawAlbum.isNotEmpty && rawAlbum != '<unknown>')
+              ? rawAlbum
+              : null;
 
       await libraryRepository.upsertScannedSong(
         path: song.data,
         filename: song.displayNameWOExt,
-        duration: Duration(milliseconds: song.duration ?? 0),
+        duration: Duration(milliseconds: durationMs),
         modified: modified,
-        title: song.title,
-        artist: (song.artist == null || song.artist == '<unknown>') ? null : song.artist,
-        album: (song.album == null || song.album == '<unknown>') ? null : song.album,
-        bitrate: null,
+        title: resolvedTitle,
+        artist: resolvedArtist,
+        album: resolvedAlbum,
+        bitrate: _estimateBitrateKbps(song.size, durationMs),
+        codec: _extractCodec(song.data),
         sizeBytes: song.size,
         artworkPath: localArtworkPath,
       );
@@ -105,6 +158,28 @@ class ScannerService {
       unchanged: unchangedCount,
       deleted: deletedPaths.length,
     );
+  }
+
+  static String? _extractCodec(String path) {
+    final dot = path.lastIndexOf('.');
+    if (dot == -1 || dot == path.length - 1) return null;
+    final ext = path.substring(dot + 1).trim().toUpperCase();
+    return ext.isEmpty ? null : ext;
+  }
+
+  static int? _estimateBitrateKbps(int sizeBytes, int durationMs) {
+    if (sizeBytes <= 0 || durationMs <= 0) return null;
+    return ((sizeBytes * 8) / (durationMs / 1000.0) / 1000.0).round();
+  }
+
+  /// Splits `"Artist - Title"` filenames offline when ID3 tags are missing.
+  static (String?, String?) _parseTitleAndArtistFromFilename(String filename) {
+    final sepIndex = filename.indexOf(' - ');
+    if (sepIndex <= 0) return (null, null);
+    final artist = filename.substring(0, sepIndex).trim();
+    final title = filename.substring(sepIndex + 3).trim();
+    if (artist.isEmpty || title.isEmpty) return (null, null);
+    return (artist, title);
   }
 }
 

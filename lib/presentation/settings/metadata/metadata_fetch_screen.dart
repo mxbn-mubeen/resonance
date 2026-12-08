@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../application/metadata/metadata_fetch_state.dart';
+import '../../../application/metadata/metadata_fetch_state.dart';
 import 'components/metadata_fetch_stats_card.dart';
 import 'metadata_history_screen.dart';
 

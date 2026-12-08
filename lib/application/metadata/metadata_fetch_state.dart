@@ -132,66 +132,68 @@ class MetadataFetchNotifier extends _$MetadataFetchNotifier {
     final noMatchTitles = <String>[];
     final stopwatch = Stopwatch()..start();
 
-    for (int i = 0; i < unknown.length; i++) {
-      final song = unknown[i];
-      state = state.copyWith(
-        currentSongTitle: song.title ?? song.filename,
-        elapsedSeconds: stopwatch.elapsed.inSeconds,
-      );
-
-      try {
-        final singleResult = await BackgroundMetadataWorker.fetchLoop(
-          songs: [song],
-          libraryRepo: libraryRepo,
-          matcher: matcher,
-          artworkMgr: artworkMgr,
-          maxDimension: artworkQuality.maxDimension,
-          jpegQuality: artworkQuality.jpegQuality,
+    try {
+      for (int i = 0; i < unknown.length; i++) {
+        final song = unknown[i];
+        state = state.copyWith(
+          currentSongTitle: song.title ?? song.filename,
+          elapsedSeconds: stopwatch.elapsed.inSeconds,
         );
 
-        updated += singleResult.updated;
-        noMatch += singleResult.noMatch;
-        errors += singleResult.errors;
-        firstError ??= singleResult.firstError;
+        try {
+          final singleResult = await BackgroundMetadataWorker.fetchLoop(
+            songs: [song],
+            libraryRepo: libraryRepo,
+            matcher: matcher,
+            artworkMgr: artworkMgr,
+            maxDimension: artworkQuality.maxDimension,
+            jpegQuality: artworkQuality.jpegQuality,
+          );
 
-        // Track per-song outcome using the richer result
-        if (singleResult.lastOutcome == SongFetchOutcome.apiMatch) {
-          apiMatch++;
-        } else if (singleResult.lastOutcome == SongFetchOutcome.apiError) {
-          apiErrors++;
-          apiErrorSample ??= singleResult.lastApiError;
-        } else {
-          // SongFetchOutcome.skipped — API returned no match, song left as-is
-          localMatch++;
+          updated += singleResult.updated;
+          noMatch += singleResult.noMatch;
+          errors += singleResult.errors;
+          firstError ??= singleResult.firstError;
+
+          // Track per-song outcome using the richer result
+          if (singleResult.lastOutcome == SongFetchOutcome.apiMatch) {
+            apiMatch++;
+          } else if (singleResult.lastOutcome == SongFetchOutcome.apiError) {
+            apiErrors++;
+            apiErrorSample ??= singleResult.lastApiError;
+          } else {
+            // SongFetchOutcome.skipped — API returned no match, song left as-is
+            localMatch++;
+          }
+
+          if (singleResult.noMatch > 0 && noMatchTitles.length < 30) {
+            noMatchTitles.add(song.title ?? song.filename);
+          }
+        } catch (e) {
+          errors++;
+          firstError ??= e.toString();
         }
 
-        if (singleResult.noMatch > 0 && noMatchTitles.length < 30) {
-          noMatchTitles.add(song.title ?? song.filename);
+        state = state.copyWith(
+          processedSongs: i + 1,
+          updatedSongs: updated,
+          noMatchSongs: noMatch,
+          errorSongs: errors,
+          firstError: firstError,
+          matchedByApi: apiMatch,
+          matchedByLocal: localMatch,
+          matchedByApiError: apiErrors,
+          elapsedSeconds: stopwatch.elapsed.inSeconds,
+        );
+
+        if ((i + 1) % 2 == 0 || (i + 1) == unknown.length) {
+          BackgroundNotificationService.postProgressNotification(i + 1, unknown.length);
         }
-      } catch (e) {
-        errors++;
-        firstError ??= e.toString();
       }
-
-      state = state.copyWith(
-        processedSongs: i + 1,
-        updatedSongs: updated,
-        noMatchSongs: noMatch,
-        errorSongs: errors,
-        firstError: firstError,
-        matchedByApi: apiMatch,
-        matchedByLocal: localMatch,
-        matchedByApiError: apiErrors,
-        elapsedSeconds: stopwatch.elapsed.inSeconds,
-      );
-
-      if ((i + 1) % 2 == 0 || (i + 1) == unknown.length) {
-        BackgroundNotificationService.postProgressNotification(i + 1, unknown.length);
-      }
+    } finally {
+      stopwatch.stop();
+      await prefs.setBool('is_foreground_fetching', false);
     }
-
-    stopwatch.stop();
-    await prefs.setBool('is_foreground_fetching', false);
 
     try {
       final historyRepo = await ref.read(metadataFetchHistoryRepositoryProvider.future);

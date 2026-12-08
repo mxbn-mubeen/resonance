@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 
 import '../../domain/entities/song.dart';
+import '../metadata/metadata_cleaner.dart';
 
 /// Comparison chain per design doc: Duration -> Hash -> Bitrate -> Metadata.
 /// Groups likely duplicates so the UI can show "3 copies found - Keep FLAC?"
@@ -129,5 +130,29 @@ class DuplicateDetector {
   int _qualityScore(Song s) {
     if ((s.codec ?? '').toUpperCase().contains('FLAC')) return 1000;
     return s.bitrate ?? 0;
+  }
+
+  /// Normalized title+artist key for fast metadata-based duplicate detection.
+  /// Returns null when title is empty/unknown so untagged tracks aren't
+  /// falsely grouped together.
+  static String? metadataDuplicateKey(Song s) {
+    final rawTitle = s.title?.trim() ?? '';
+    final lowerTitle = rawTitle.toLowerCase();
+    if (rawTitle.isEmpty || lowerTitle == '<unknown>' || lowerTitle == 'unknown') {
+      return null;
+    }
+    final cleanTitle = MetadataCleaner.clean(rawTitle).toLowerCase();
+    if (cleanTitle.isEmpty) return null;
+
+    final rawArtist = s.artist?.trim() ?? '';
+    final lowerArtist = rawArtist.toLowerCase();
+    final cleanArtist = (rawArtist.isEmpty ||
+            lowerArtist == 'unknown artist' ||
+            lowerArtist == '<unknown>' ||
+            lowerArtist == 'unknown')
+        ? ''
+        : MetadataCleaner.clean(rawArtist).toLowerCase();
+
+    return '$cleanTitle|$cleanArtist';
   }
 }

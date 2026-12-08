@@ -8,6 +8,7 @@ import '../../../domain/entities/library_entities.dart';
 import '../../../domain/entities/song.dart';
 import '../../player/player_route.dart';
 import '../../widgets/playing_indicator.dart';
+import '../../widgets/song_properties_sheet.dart';
 
 class PlaylistSongTile extends ConsumerWidget {
   final Song song;
@@ -82,10 +83,13 @@ class PlaylistSongTile extends ConsumerWidget {
                 if (context.mounted) {
                   Navigator.of(context).push(PlayerRoute());
                 }
+              } else if (value == 'song_info') {
+                SongPropertiesSheet.show(context, song);
               }
             },
             itemBuilder: (_) => [
               const PopupMenuItem(value: 'play_next', child: Text('Play from here')),
+              const PopupMenuItem(value: 'song_info', child: Text('Song Info & Cover')),
               const PopupMenuItem(
                 value: 'remove',
                 child: Text('Remove from playlist', style: TextStyle(color: Colors.redAccent)),

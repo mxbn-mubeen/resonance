@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'components/settings_library_section.dart';
-import 'components/settings_metadata_section.dart';
-import 'components/settings_background_reliability_section.dart';
-import 'components/settings_theme_section.dart';
-import 'components/settings_health_section.dart';
+import 'sections/settings_library_section.dart';
+import 'sections/settings_metadata_section.dart';
+import 'sections/settings_background_reliability_section.dart';
+import 'sections/settings_theme_section.dart';
+import 'sections/settings_health_section.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});

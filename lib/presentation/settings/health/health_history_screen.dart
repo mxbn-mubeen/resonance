@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/di/providers.dart';
-import '../../data/local/isar_schemas.dart';
+import '../../../core/di/providers.dart';
+import '../../../data/local/isar_schemas.dart';
 import 'components/health_run_tile.dart';
 
 class HealthHistoryScreen extends ConsumerStatefulWidget {

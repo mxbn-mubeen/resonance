@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../health_history_screen.dart';
-import '../library_health_screen.dart';
+import '../health/health_history_screen.dart';
+import '../health/library_health_screen.dart';
 
 class SettingsHealthSection extends StatelessWidget {
   const SettingsHealthSection({super.key});

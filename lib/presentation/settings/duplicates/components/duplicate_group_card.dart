@@ -2,9 +2,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/di/providers.dart';
-import '../../../domain/entities/song.dart';
-import '../../player/player_route.dart';
+import '../../../../core/di/providers.dart';
+import '../../../../domain/entities/song.dart';
+import '../../../player/player_route.dart';
 
 class DuplicateGroupCard extends ConsumerStatefulWidget {
   final String groupKey;

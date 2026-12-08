@@ -1,8 +1,8 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 
-import '../../../../application/playback/playback_controller.dart';
-import 'player_controls.dart';
+import '../../../application/playback/playback_controller.dart';
+import '../controls/player_controls.dart';
 
 /// The dynamic portion of the player: slider, time labels, transport buttons.
 /// Isolated into its own widget so only this subtree rebuilds on every

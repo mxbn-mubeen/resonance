@@ -6,6 +6,7 @@ import 'package:audio_service/audio_service.dart';
 import '../../domain/entities/song.dart';
 import '../../core/di/providers.dart';
 import 'playing_indicator.dart';
+import 'song_properties_sheet.dart';
 
 class SongTile extends ConsumerStatefulWidget {
   final Song song;
@@ -134,6 +135,8 @@ class _SongTileState extends ConsumerState<SongTile> {
                         const SnackBar(content: Text('Playing next')),
                       );
                     }
+                  } else if (value == 'song_info') {
+                    SongPropertiesSheet.show(context, widget.song);
                   }
                 },
                 itemBuilder: (context) => [
@@ -148,6 +151,10 @@ class _SongTileState extends ConsumerState<SongTile> {
                   const PopupMenuItem(
                     value: 'add_to_playlist',
                     child: Text('Add to playlist'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'song_info',
+                    child: Text('Song Info & Cover'),
                   ),
                 ],
               ),

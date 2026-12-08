@@ -99,6 +99,7 @@ class SongMetadataProcessor {
         knownArtist: song.artist,
         knownAlbum: song.album,
         knownDuration: song.duration,
+        needArtwork: song.artworkPath == null,
       );
     } catch (e) {
       result = null;

@@ -4,10 +4,10 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../application/playback/playback_controller.dart';
-import '../../core/di/providers.dart';
-import '../../data/remote/lrclib_api.dart';
-import '../../domain/entities/song.dart';
+import '../../../application/playback/playback_controller.dart';
+import '../../../core/di/providers.dart';
+import '../../../data/remote/lrclib_api.dart';
+import '../../../domain/entities/song.dart';
 import 'components/plain_lyrics_view.dart';
 import 'components/synced_lyrics_view.dart';
 

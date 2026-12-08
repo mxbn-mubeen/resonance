@@ -95,3 +95,21 @@
 - Fix: Changed `_deletingSongId` to `String?`.
 - Status: Resolved
 - Date: 2026-11-16
+
+- Problem: Real-library audit against `F:\Music` (1,938 MP3s) exposed: (1) `MetadataCleaner` stripped `"2 "` from `"2 Chainz"`, left `(From "...")` and `- YouTube` in titles, and raw `knownArtist` (`- MassTamilan.org`, multi-artist `/` `,`) poisoned MusicBrainz queries with 0 results or HTTP 503s; (2) iTunes searched title without artist, causing wrong-artist matches; (3) `LibraryHealthScreen` grouped untagged songs under empty key `'|'`, only passed the 2nd+ copy to `DuplicateTrackerScreen` (making `Auto-Clean` a no-op on 2-copy duplicates), and missed site-tagged cross-folder duplicates like `Kissik`.
+- Cause: `MetadataCleaner` matched whitespace in track-number stripping (`[-._\s]`), didn't clean `effectiveArtist` or throttle MusicBrainz 1 req/sec, unused `candidateTitle` in `_score`, and `LibraryHealthScreen` omitted the first copy from `_duplicateSongs`.
+- Fix: Restricted track-number stripping to explicit separators (`[-._)]`), added `(From ...)` and `- YouTube` cleanup, cleaned/extracted primary artist in `SongMatcher` with 1.1s MusicBrainz throttling + 503 retry + artist-aware iTunes fallback + title scoring, and centralized `DuplicateDetector.metadataDuplicateKey` while passing full duplicate groups to `DuplicateTrackerScreen`.
+- Status: Resolved
+- Date: 2026-12-08
+
+- Problem: Library rescan overwrote API-verified song titles/artists/albums back with raw MediaStore tags from disk, `upsertScannedSong` wiped `sizeBytes`/`bitrate`/`codec` to null when called from `SongMetadataProcessor`, `ScannerService` never populated `codec`/`bitrate` or checked embedded APIC fallback/missing cached art files, and `LibraryScreen` created blank keys for empty/`<unknown>` artist/album tags.
+- Cause: `LibraryRepository.upsertScannedSong` unconditionally overwrote `title`, `artist`, `album`, `bitrate`, `codec`, and `sizeBytes` without checking `existing.metadataId` or null arguments, and `ScannerService` hardcoded `bitrate: null` with no `audio_metadata_reader` APIC fallback.
+- Fix: Preserved API-verified `title`/`artist`/`album` in `upsertScannedSong` when `existing.metadataId != null` and the file is unchanged (clearing `metadataId` if the disk file actually changed), preserved non-null `bitrate`/`codec`/`sizeBytes`, populated `codec` + estimated `bitrate` and embedded APIC artwork fallback in `ScannerService`, cleared missing cached art paths on rescan, and normalized blank/`<unknown>` keys in `LibraryScreen`.
+- Status: Resolved
+- Date: 2026-12-08
+
+- Problem: Songs without embedded artwork (`artworkPath == null`) that matched MusicBrainz first never downloaded cover art from iTunes.
+- Cause: `SongMatcher.match()` returned `mbResult` immediately whenever `confidence >= 0.65`, even though MusicBrainz returns `artworkUrl == null`; and on iTunes tie scores (`score == bestScore`), `best` was never upgraded to the iTunes result carrying `artworkUrl`.
+- Fix: Added `needArtwork` parameter (passed as `song.artworkPath == null` from `SongMetadataProcessor`) so `SongMatcher` still checks iTunes for `artworkUrl` when a track has no cover art yet.
+- Status: Resolved
+- Date: 2026-12-08

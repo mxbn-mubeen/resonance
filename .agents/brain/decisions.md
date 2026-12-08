@@ -29,3 +29,9 @@
 - Alternatives considered: Minimalist text-only layout (rejected as user wanted a modern, immersive music experience).
 - Affected modules: lib/presentation/home/, lib/presentation/library/, lib/presentation/playlists/, lib/presentation/widgets/song_tile.dart
 - Date: 2026-11-16
+
+- Decision: Switch SongMatcher priority from MusicBrainz-first to iTunes-first with MusicBrainz fallback
+- Reason: Live testing on 1,938-song library showed iTunes hit 11/12 tracks (with cover URL, genre, year, and track number) with no 1 req/sec global throttle, whereas MusicBrainz hit 4/12, returned HTTP 503s, and provided no artwork URL. Switching cuts ~2,000-song fetch time from ~1.5-2h down to ~15-30 min.
+- Alternatives considered: Keeping MusicBrainz-first or skipping already-tagged songs entirely (rejected because skipping clean songs prevents populating genre/year in MetadataRecord for AI/decade playlists).
+- Affected modules: lib/application/metadata/song_matcher.dart
+- Date: 2026-12-08
