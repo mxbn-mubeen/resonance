@@ -96,7 +96,9 @@ class _DuplicateTrackerScreenState extends ConsumerState<DuplicateTrackerScreen>
       try {
         await repo.deleteSongById(song.id);
         count++;
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('[duplicate_tracker] Failed deleting song ${song.id}: $e');
+      }
     }
 
     if (mounted) {

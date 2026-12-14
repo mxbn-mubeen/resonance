@@ -122,7 +122,9 @@ class MetadataFetchRunner {
         ..totalErrors = errors
         ..firstError = firstError;
       await historyRepo.saveRun(record);
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[metadata_fetch_runner] Failed to save history run: $e');
+    }
 
     if (context.mounted) {
       String msg = 'Done: $updated updated';

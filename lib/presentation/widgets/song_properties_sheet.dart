@@ -48,7 +48,9 @@ class _SongPropertiesSheetState extends ConsumerState<SongPropertiesSheet> {
       final repo = await ref.read(metadataRepositoryProvider.future);
       final meta = await repo.getById(id);
       if (mounted) setState(() => _meta = meta);
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[song_properties_sheet] Failed loading metadata: $e');
+    }
   }
 
   Future<void> _fetchFromApi() async {

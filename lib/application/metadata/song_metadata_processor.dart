@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../data/repositories/library_repository.dart';
@@ -132,7 +133,9 @@ class SongMetadataProcessor {
             );
           }
         }
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('[song_metadata_processor] Failed reading local tags: $e');
+      }
 
       // Only download API artwork when we have an actual match.
       if (localArtworkPath == null && result != null && result.artworkUrl != null) {
@@ -143,7 +146,9 @@ class SongMetadataProcessor {
             maxDimension: maxDimension,
             jpegQuality: jpegQuality,
           );
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('[song_metadata_processor] Artwork download failed: $e');
+        }
       }
     }
 
@@ -154,7 +159,9 @@ class SongMetadataProcessor {
         final metaRepo = MetadataRepository(libraryRepo.isar);
         final idStr = await metaRepo.saveMatch(result as MetadataResult);
         savedMetadataId = int.tryParse(idStr);
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('[song_metadata_processor] Failed saving metadata match: $e');
+      }
 
       await libraryRepo.upsertScannedSong(
         path: song.path,

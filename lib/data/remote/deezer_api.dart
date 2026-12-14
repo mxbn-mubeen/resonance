@@ -3,7 +3,12 @@ import 'package:dio/dio.dart';
 class DeezerApi {
   final Dio _dio;
 
-  DeezerApi({Dio? dio}) : _dio = dio ?? Dio();
+  DeezerApi({Dio? dio})
+      : _dio = dio ??
+            Dio(BaseOptions(
+              connectTimeout: const Duration(seconds: 10),
+              receiveTimeout: const Duration(seconds: 10),
+            ));
 
   Future<String?> getArtistImageUrl(String artistName) async {
     try {

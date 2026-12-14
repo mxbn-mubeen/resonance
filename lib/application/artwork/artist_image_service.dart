@@ -8,7 +8,12 @@ class ArtistImageService {
   final DeezerApi _deezerApi;
   final Dio _dio;
 
-  ArtistImageService(this._deezerApi, {Dio? dio}) : _dio = dio ?? Dio();
+  ArtistImageService(this._deezerApi, {Dio? dio})
+      : _dio = dio ??
+            Dio(BaseOptions(
+              connectTimeout: const Duration(seconds: 10),
+              receiveTimeout: const Duration(seconds: 15),
+            ));
 
   Future<String> _getCacheDirectory() async {
     final docsDir = await getApplicationDocumentsDirectory();

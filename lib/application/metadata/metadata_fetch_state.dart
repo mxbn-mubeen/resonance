@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:workmanager/workmanager.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -210,7 +211,9 @@ class MetadataFetchNotifier extends _$MetadataFetchNotifier {
         ..noMatchSongTitles = noMatchTitles
         ..apiErrorSample = apiErrorSample;
       await historyRepo.saveRun(record);
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[metadata_fetch_state] Failed to save history run: $e');
+    }
 
     state = state.copyWith(
       isFetching: false,

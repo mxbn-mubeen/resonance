@@ -112,7 +112,9 @@ class _LibraryHealthScreenState extends ConsumerState<LibraryHealthScreen> {
       try {
         await repo.updateArtworkPath(s.id, null);
         fixed++;
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('[library_health] Failed clearing artwork path for ${s.id}: $e');
+      }
     }
     if (mounted) {
       setState(() {

@@ -10,7 +10,12 @@ import 'package:path_provider/path_provider.dart';
 class ArtworkManager {
   final Dio _dio;
 
-  ArtworkManager({Dio? dio}) : _dio = dio ?? Dio();
+  ArtworkManager({Dio? dio})
+      : _dio = dio ??
+            Dio(BaseOptions(
+              connectTimeout: const Duration(seconds: 10),
+              receiveTimeout: const Duration(seconds: 15),
+            ));
 
   /// Downloads and caches artwork for a song/album, returns the local
   /// file path to store in the DB, or null on failure.

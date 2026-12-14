@@ -64,7 +64,9 @@ class _FolderPickerSheetState extends ConsumerState<FolderPickerSheet> {
         if (Directory(path).existsSync()) {
           found.add(path);
         }
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('[folder_picker] Skipping inaccessible folder $path: $e');
+      }
     }
 
     if (mounted) {

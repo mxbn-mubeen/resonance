@@ -1,6 +1,6 @@
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
+import 'package:flutter/foundation.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -79,7 +79,9 @@ class ScannerService {
         Uint8List? artworkBytes;
         try {
           artworkBytes = await _audioQuery.queryArtwork(song.id, ArtworkType.AUDIO, size: 400);
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('[scanner_service] MediaStore artwork query failed: $e');
+        }
 
         // Fallback to reading embedded APIC frame directly when MediaStore misses it.
         if (artworkBytes == null || artworkBytes.isEmpty) {
@@ -88,7 +90,9 @@ class ScannerService {
             if (meta.pictures.isNotEmpty) {
               artworkBytes = meta.pictures.first.bytes;
             }
-          } catch (_) {}
+          } catch (e) {
+            debugPrint('[scanner_service] Embedded picture read failed: $e');
+          }
         }
 
         if (artworkBytes != null && artworkBytes.isNotEmpty) {
@@ -97,7 +101,9 @@ class ScannerService {
             final file = File('${artDir.path}/${song.id}.jpg');
             await file.writeAsBytes(artworkBytes);
             localArtworkPath = file.path;
-          } catch (_) {}
+          } catch (e) {
+            debugPrint('[scanner_service] Artwork cache write failed: $e');
+          }
         } else if (existing?.artworkPath != null) {
           // Existing artwork path on disk vanished and could not be re-extracted.
           await libraryRepository.updateArtworkPath(existing!.id, null);

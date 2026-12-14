@@ -39,7 +39,9 @@ class _DuplicateGroupCardState extends ConsumerState<DuplicateGroupCard> {
         if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
         return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[duplicate_group_card] Failed reading file size: $e');
+    }
     return '';
   }
 
